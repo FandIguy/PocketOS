@@ -1,0 +1,223 @@
+#!/bin/sh
+# POCKET OS control script. Run "pos help" for the commands.
+SELF="$0"
+while [ -L "$SELF" ]; do
+  L="$(readlink "$SELF")"
+  case "$L" in /*) SELF="$L" ;; *) SELF="$(dirname "$SELF")/$L" ;; esac
+done
+ROOT="$(cd "$(dirname "$SELF")" && pwd)"
+DATA="${POCKETOS_HOME:-$HOME/.pocketos}"
+PIDFILE="$DATA/run/pid"; LOG="$DATA/logs/backend.log"
+export PYTHONPATH="$ROOT/shim:$ROOT"
+export PYTHONDONTWRITEBYTECODE=
+
+need_python() {
+  command -v python3 >/dev/null 2>&1 || { echo "Python 3 is missing. Run: apk add python3"; exit 1; }
+}
+pid() {
+  [ -f "$PIDFILE" ] || return 1
+  P="$(cat "$PIDFILE" 2>/dev/null)"
+  [ -n "$P" ] && alive "$P" && tr '\0' ' ' < "/proc/$P/cmdline" 2>/dev/null | grep -q pocketd && echo "$P"
+}
+alive() {   # a finished process that nobody has collected yet (state Z) counts as stopped
+  kill -0 "$1" 2>/dev/null || return 1
+  case "$(sed 's/.*) //' "/proc/$1/stat" 2>/dev/null)" in Z*) return 1 ;; esac
+}
+port() { sed -n 's/.*http:\/\/localhost:\([0-9]*\).*/\1/p' "$LOG" 2>/dev/null | tail -1; }
+newpin() {
+  N="$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')"
+  (umask 077; printf '%06d\n' $((N % 1000000)) >"$DATA/run/pin.new" && mv "$DATA/run/pin.new" "$DATA/run/pin")
+}
+version() { sed -n 's/^VERSION = "\(.*\)"/\1/p' "$ROOT/pocketd/__init__.py"; }
+show() {
+  echo ""
+  echo "  POCKET OS is running."
+  echo "  Open in Safari:   http://localhost:$(port)"
+  echo "  Pairing PIN:      $(cat "$DATA/run/pin" 2>/dev/null)   (asked once per browser, works for 10 minutes)"
+  echo ""
+}
+awake_help() {
+  echo "  iOS is NOT sharing location with iSH, so it will pause iSH when you leave."
+  echo "  1. iPhone Settings > Privacy & Security > Location Services: on"
+  echo "  2. In that list: iSH > Always"
+  echo "  3. Come back here and run:  pos awake"
+}
+awake() {   # wait until iOS has really delivered a location
+  [ -e /dev/location ] || { echo "  This version of iSH has no /dev/location, so it cannot stay awake."; return 1; }
+  if grep -q '"awake": false' "$DATA/config.json" 2>/dev/null; then echo "  Stay awake is switched off in Settings."; return 1; fi
+  printf "  Checking that iSH can stay awake"
+  N=0
+  while [ $N -lt "${1:-20}" ]; do
+    if [ -e "$DATA/run/awake-ok" ]; then echo ": yes. You can switch to Safari now."; echo ""; return 0; fi
+    printf "."; sleep 1; N=$((N+1))
+  done
+  echo ""; awake_help; echo ""; return 1
+}
+start() {
+  need_python
+  if pid >/dev/null; then echo "Already running."; newpin; show; return 0; fi
+  mkdir -p "$DATA/logs" "$DATA/run"; chmod 700 "$DATA"
+  # Two starts at the same moment (two iSH windows) must not disturb each other's log and PID file.
+  if ! mkdir "$DATA/run/starting" 2>/dev/null; then
+    OTHER="$(cat "$DATA/run/starting/pid" 2>/dev/null)"
+    if [ -n "$OTHER" ] && [ "$OTHER" != $$ ] && alive "$OTHER" && tr '\0' ' ' <"/proc/$OTHER/cmdline" 2>/dev/null | grep -q pos; then echo "It is already being started. Check with: pos status"; return 0; fi
+    rm -rf "$DATA/run/starting"; mkdir "$DATA/run/starting" 2>/dev/null || { echo "It is already being started. Check with: pos status"; return 0; }
+  fi
+  echo $$ >"$DATA/run/starting/pid"
+  trap 'rm -rf "$DATA/run/starting"' EXIT
+  trap 'exit 1' INT TERM HUP
+  if pid >/dev/null; then echo "Already running."; newpin; show; return 0; fi      # it came up while we looked
+  rm -f "$PIDFILE"
+  [ -f "$LOG" ] && mv "$LOG" "$LOG.old"
+  if [ -e /dev/location ] && [ ! -f "$DATA/run/told-location" ]; then
+    echo "iOS pauses iSH when you switch to Safari, unless iSH is using location."
+    echo "If iOS asks, allow location for iSH, and choose Always if it is offered. POCKET OS throws the coordinates away."
+    echo "You can turn this off later in Settings."
+    : > "$DATA/run/told-location"
+  fi
+  printf "Starting"
+  cd "$HOME" || exit 1
+  nohup python3 -m pocketd serve </dev/null >"$LOG" 2>&1 &
+  N=0
+  while [ $N -lt 60 ]; do
+    if [ -s "$PIDFILE" ] && grep -q "http://localhost" "$LOG" 2>/dev/null; then echo " ready."; rm -rf "$DATA/run/starting"; show; case "$(uname -r)" in *ish*) awake 20 ;; esac; return 0; fi
+    kill -0 $! 2>/dev/null || break
+    printf "."; sleep 1; N=$((N+1))
+  done
+  echo " failed."; echo "Last lines of $LOG:"; tail -n 15 "$LOG"; exit 1
+}
+stop() {
+  P="$(pid)" || { echo "Not running."; return 0; }
+  kill "$P"; printf "Stopping"
+  N=0; while alive "$P" && [ $N -lt 20 ]; do printf "."; sleep 1; N=$((N+1)); done
+  if alive "$P"; then kill -9 "$P"; echo " forced."; else echo " stopped."; fi
+  rm -f "$PIDFILE"
+}
+status() {   # exit code 0 when running, 1 when not; --json and -q are for scripts
+  P="$(pid)" || P=
+  case "${1:-}" in
+    -q|--quiet) [ -n "$P" ]; return ;;
+    --json)
+      if [ -n "$P" ]; then printf '{"running": true, "pid": %s, "port": %s, "url": "http://localhost:%s", "version": "%s"}\n' "$P" "$(port)" "$(port)" "$(version)"; return 0; fi
+      printf '{"running": false, "pid": null, "port": null, "url": null, "version": "%s"}\n' "$(version)"; return 1 ;;
+  esac
+  if [ -n "$P" ]; then echo "Running (process $P) at http://localhost:$(port)"; else echo "Not running."; return 1; fi
+}
+
+# -- starting together with iSH -----------------------------------------------
+MARK_A="# >>> POCKET OS autostart >>>"
+MARK_B="# <<< POCKET OS autostart <<<"
+profiles() { for F in .profile .bash_profile .bash_login .zprofile; do [ -f "$HOME/$F" ] && grep -qF "$MARK_A" "$HOME/$F" && echo "$HOME/$F"; done; }
+login_shell() { S="$(awk -F: -v u="$(id -u)" '$3 == u { print $7; exit }' /etc/passwd 2>/dev/null)"; echo "${S:-${SHELL:-/bin/sh}}"; }
+profile_file() {   # the file that this person's login shell really reads
+  case "$(basename "$(login_shell)")" in
+    sh|ash|dash|ksh|mksh|busybox) echo "$HOME/.profile" ;;
+    bash) for F in .bash_profile .bash_login; do [ -f "$HOME/$F" ] && { echo "$HOME/$F"; return; }; done; echo "$HOME/.profile" ;;
+    zsh) echo "$HOME/.zprofile" ;;
+    *) return 1 ;;
+  esac
+}
+unmark() {   # remove the block from one file, leaving every other line and the file's mode as they were
+  grep -qF "$MARK_B" "$1" || { echo "The block in $1 has lost its last line. Remove it by hand."; return 1; }
+  awk -v a="$MARK_A" -v b="$MARK_B" '$0 == a { skip = 1; next } $0 == b { skip = 0; next } !skip' "$1" >"$1.pos-new" || { rm -f "$1.pos-new"; echo "Could not change $1."; return 1; }
+  # Written into the same file, so its mode stays and a linked dotfile stays a link.
+  cat "$1.pos-new" >"$1" || { echo "Could not change $1. Its new content is in $1.pos-new"; return 1; }
+  rm -f "$1.pos-new"
+}
+autostart_on() {
+  F="$(profile_file)" || { echo "Your login shell is $(login_shell). Autostart supports ash, bash, dash, ksh and zsh."; return 1; }
+  profiles | while read -r O; do unmark "$O" || exit 1; done || return 1
+  Q="$(printf '%s' "$ROOT/pos" | sed "s/'/'\\\\''/g")"
+  # An unfinished last line must not swallow the first line of the block.
+  [ -s "$F" ] && [ -n "$(tail -c 1 "$F")" ] && echo >>"$F"
+  cat >>"$F" <<EOF
+$MARK_A
+# Starts POCKET OS when you open iSH. To remove this, run: pos autostart off
+case \$- in *i*) [ -x '$Q' ] && '$Q' autostart run || : ;; esac
+$MARK_B
+EOF
+  [ $? -eq 0 ] || { echo "Could not change $F."; return 1; }
+  echo "On. POCKET OS will start when you open iSH ($F)."
+}
+autostart_off() {
+  L="$(profiles)"; [ -n "$L" ] || { echo "Autostart is already off."; return 0; }
+  profiles | while read -r O; do unmark "$O" || exit 1; done || return 1
+  echo "Off. POCKET OS starts only when you run: pos start"
+}
+autostart_run() {   # called by the login shell: says one line, works in the background, never fails
+  tr '\0' ' ' <"/proc/$PPID/cmdline" 2>/dev/null | grep -q "pocketd" && return 0
+  G="$(sed -n 's/.*) [A-Za-z] \([0-9]*\) .*/\1/p' "/proc/$PPID/stat" 2>/dev/null)"       # a terminal inside POCKET OS: its shell is the backend's child
+  [ -n "$G" ] && [ "$G" != 0 ] && tr '\0' ' ' <"/proc/$G/cmdline" 2>/dev/null | grep -q "pocketd" && return 0
+  if pid >/dev/null; then return 0; fi
+  command -v python3 >/dev/null 2>&1 || return 0
+  mkdir -p "$DATA/logs" 2>/dev/null || return 0
+  echo "POCKET OS is starting. For the address and PIN: pos pin"
+  nohup "$ROOT/pos" start </dev/null >"$DATA/logs/autostart.log" 2>&1 &
+  return 0
+}
+autostart() {
+  case "${1:-status}" in
+    on) autostart_on ;;
+    off) autostart_off ;;
+    run) autostart_run; exit 0 ;;
+    status) L="$(profiles)"; if [ -n "$L" ]; then echo "On ($L)."; else echo "Off."; return 1; fi ;;
+    *) echo "usage: pos autostart on | off | status"; return 2 ;;
+  esac
+}
+
+# Runs apk for the Packages app, in a Terminal where it can be watched. What apk prints about problems
+# and its exit code are kept, so the app can explain a failure. The app then asks apk for the truth.
+pkg() {
+  ID="${1:-}"; OP="${2:-}"; D="$DATA/pkg/$ID"
+  case "$ID" in ""|*/*|.*) echo "This command is used by the Packages app."; return 2 ;; esac
+  case "$OP" in add|del|upgrade|update) ;; *) echo "Unknown action."; return 2 ;; esac
+  [ -f "$D/action.json" ] || { echo "This action is no longer known. Start it from Packages."; return 2; }
+  [ -f "$D/pid" ] && { echo "This action has already run. Start it again from Packages."; return 2; }
+  shift 2
+  echo $$ >"$D/pid"
+  trap : INT            # Control-C stops apk, and the result is still written down
+  echo "apk $OP $*"
+  { { apk "$OP" "$@"; echo $? >"$D/code.new"; } 2>&1 1>&3 | tee "$D/err" >&2; } 3>&1
+  mv "$D/code.new" "$D/code"
+  R="$(cat "$D/code")"
+  echo ""
+  if [ "$R" = 0 ]; then echo "apk has finished. The Packages app is checking the result."; else echo "apk stopped with a problem (code $R). The Packages app explains it."; fi
+  return "$R"
+}
+usage() {
+  cat <<'EOF'
+usage: pos COMMAND
+
+  start, stop, restart     run or stop the desktop
+  status [--json | -q]     whether it is running (exit code 0 means yes)
+  pin                      a new pairing PIN
+  autostart on | off       start POCKET OS whenever you open iSH
+  awake                    check that iOS lets iSH keep running
+  backup create | list | verify | restore
+  app list | install | remove | enable | disable | new
+  log [LINES]              the end of the log
+  doctor                   what works on this device
+  selftest [AREA]          test the program in a temporary folder
+  version                  the installed version
+  tui                      the original text interface
+EOF
+}
+case "${1:-help}" in
+  start) start ;;
+  stop) stop ;;
+  restart) stop; start ;;
+  status) status "${2:-}" ;;
+  version|--version|-v) version ;;
+  autostart) shift; autostart "$@" ;;
+  pkg) shift; pkg "$@" ;;
+  pin) if pid >/dev/null; then newpin; echo "Pairing PIN: $(cat "$DATA/run/pin")   (works once, for 10 minutes)"; else echo "Not running. Use: pos start"; exit 1; fi ;;
+  awake) if pid >/dev/null; then awake 30; else echo "Not running. Use: pos start"; exit 1; fi ;;
+  app|backup) need_python; CMD="$1"; shift; exec python3 -m pocketd "$CMD" "$@" ;;
+  log) tail -n "${2:-60}" "$LOG" ;;
+  doctor) need_python; cd "$HOME" && exec python3 -m pocketd caps ;;
+  selftest) need_python; shift; exec python3 "$ROOT/tests/run.py" "$@" ;;
+  tui) need_python; python3 -c 'import textual' 2>/dev/null || { echo "The old text interface needs an extra package. Run:  pip install -r $ROOT/requirements-tui.txt"; exit 1; }
+    cd "$ROOT" && exec python3 -c 'from pocketos.app import main; main()' ;;
+  help|--help|-h) usage ;;
+  *) echo "Unknown command: $1"; usage; exit 2 ;;
+esac

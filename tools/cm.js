@@ -1,0 +1,16 @@
+export {EditorState,Compartment,EditorSelection} from '@codemirror/state';
+export {EditorView,keymap,lineNumbers,highlightActiveLine,highlightActiveLineGutter,drawSelection,highlightSpecialChars,rectangularSelection} from '@codemirror/view';
+export {defaultKeymap,history,historyKeymap,indentWithTab,undo,redo,toggleComment,indentSelection,selectAll} from '@codemirror/commands';
+export {syntaxHighlighting,HighlightStyle,indentOnInput,bracketMatching,foldGutter,foldKeymap,indentUnit,StreamLanguage,matchBrackets,foldAll,unfoldAll,foldCode,unfoldCode} from '@codemirror/language';
+export {search,searchKeymap,openSearchPanel,highlightSelectionMatches,gotoLine} from '@codemirror/search';
+export {closeBrackets,closeBracketsKeymap,autocompletion,completionKeymap,snippet,nextSnippetField,hasNextSnippetField,startCompletion} from '@codemirror/autocomplete';
+export {tags} from '@lezer/highlight';
+import {html} from '@codemirror/lang-html'; import {css} from '@codemirror/lang-css'; import {javascript} from '@codemirror/lang-javascript';
+import {python} from '@codemirror/lang-python'; import {json,jsonParseLinter} from '@codemirror/lang-json'; import {markdown} from '@codemirror/lang-markdown'; import {xml} from '@codemirror/lang-xml';
+import {StreamLanguage} from '@codemirror/language';
+import {shell} from '@codemirror/legacy-modes/mode/shell'; import {yaml} from '@codemirror/legacy-modes/mode/yaml'; import {toml} from '@codemirror/legacy-modes/mode/toml';
+import {standardSQL} from '@codemirror/legacy-modes/mode/sql'; import {c,cpp,java,csharp,kotlin} from '@codemirror/legacy-modes/mode/clike'; import {go} from '@codemirror/legacy-modes/mode/go';
+import {rust} from '@codemirror/legacy-modes/mode/rust'; import {ruby} from '@codemirror/legacy-modes/mode/ruby'; import {lua} from '@codemirror/legacy-modes/mode/lua'; import {dockerFile} from '@codemirror/legacy-modes/mode/dockerfile';
+import {properties} from '@codemirror/legacy-modes/mode/properties'; import {diff} from '@codemirror/legacy-modes/mode/diff';
+const S=m=>()=>StreamLanguage.define(m);
+export const langs={html,css,python,json,markdown,xml,javascript:()=>javascript({jsx:true}),typescript:()=>javascript({jsx:true,typescript:true}),shell:S(shell),yaml:S(yaml),toml:S(toml),sql:S(standardSQL),c:S(c),cpp:S(cpp),java:S(java),csharp:S(csharp),kotlin:S(kotlin),go:S(go),rust:S(rust),ruby:S(ruby),lua:S(lua),docker:S(dockerFile),ini:S(properties),diff:S(diff)};

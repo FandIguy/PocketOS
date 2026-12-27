@@ -1,0 +1,13 @@
+{
+  "id": "org.pocketos.table-viewer",
+  "name": "Table Viewer",
+  "version": "1.0.0",
+  "sdk": 1,
+  "author": "POCKET OS",
+  "description": "Opens CSV and TSV files as a table you can sort, search and edit. Example of picking, reading and saving files.",
+  "entry": "index.html",
+  "icon": "icon.svg",
+  "docs": "README.md",
+  "opens": ["csv", "tsv"],
+  "window": { "width": 860, "height": 560, "single": false }
+}

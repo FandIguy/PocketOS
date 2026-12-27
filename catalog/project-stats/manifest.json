@@ -1,0 +1,13 @@
+{
+  "id": "org.pocketos.project-stats",
+  "name": "Project Stats",
+  "version": "1.0.0",
+  "sdk": 1,
+  "author": "POCKET OS",
+  "description": "Counts files and lines of code in your projects. Example of project access and suggesting a terminal command.",
+  "entry": "index.html",
+  "icon": "icon.svg",
+  "docs": "README.md",
+  "permissions": ["projects.read", "terminal"],
+  "window": { "width": 620, "height": 560 }
+}

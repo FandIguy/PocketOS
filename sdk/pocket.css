@@ -1,0 +1,11 @@
+/* Optional look for POCKET OS apps. The colours follow the desktop's theme. */
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{height:100%;background:var(--bg1,#121a28);color:var(--text,#dde6f2);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{margin:0;padding:16px;min-height:100%;overflow-wrap:break-word}
+h1{font-size:22px}h2{font-size:18px}h3{font-size:15.5px}h1,h2,h3{margin:0 0 10px;line-height:1.25}p{margin:0 0 12px}.dim,small{color:var(--dim,#8fa0b8)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:38px;padding:0 14px;border-radius:7px;border:1px solid var(--line2,#374966);background:var(--bg3,#223047);cursor:pointer;touch-action:manipulation}
+button.primary{background:var(--accent,#5ccbf0);border-color:var(--accent,#5ccbf0);color:var(--accent-ink,#0b2b3a);font-weight:600}button:disabled{opacity:.45}
+input:not([type=checkbox]):not([type=range]),select,textarea{width:100%;min-height:38px;padding:7px 10px;border-radius:7px;border:1px solid var(--line2,#374966);background:var(--bg0,#0b111c);font-size:16px}
+:focus-visible{outline:2px solid var(--accent,#5ccbf0);outline-offset:1px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.grow{flex:1;min-width:0}
+table{border-collapse:collapse}td,th{padding:6px 10px;border-bottom:1px solid var(--line,#29374e);text-align:left}

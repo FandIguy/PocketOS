@@ -1,0 +1,18 @@
+{
+  "id": "org.pocketos.focus-timer",
+  "name": "Focus Timer",
+  "version": "1.0.0",
+  "sdk": 1,
+  "author": "POCKET OS",
+  "description": "Work and break timer with a daily count. Example of storage, settings, notifications and shortcuts.",
+  "entry": "index.html",
+  "icon": "icon.svg",
+  "docs": "README.md",
+  "permissions": ["notifications"],
+  "window": { "width": 380, "height": 470 },
+  "settings": [
+    { "key": "work", "label": "Work minutes", "type": "number", "default": 25 },
+    { "key": "rest", "label": "Break minutes", "type": "number", "default": 5 },
+    { "key": "auto", "label": "Start the break by itself", "type": "boolean", "default": true }
+  ]
+}

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Table Viewer</title>
+<link rel="stylesheet" href="../_sdk/pocket.css">
+<script src="../_sdk/pocket.js"></script>
+<style>
+  body{padding:0;height:100vh;display:flex;flex-direction:column}
+  header{display:flex;gap:8px;padding:8px;border-bottom:1px solid var(--line)}header input{flex:1;min-width:0}
+  main{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}footer{padding:5px 10px;border-top:1px solid var(--line);font-size:13px;color:var(--dim)}
+  table{font-size:14px;min-width:100%}th{position:sticky;top:0;background:var(--bg2);cursor:pointer;white-space:nowrap}td{max-width:320px;white-space:pre-wrap}td:focus{outline:2px solid var(--accent);background:var(--bg0)}
+  .n{color:var(--dim);text-align:right}.empty{display:grid;place-items:center;height:100%;text-align:center;padding:20px}
+</style>
+<body>
+  <header><button id="open">Open</button><input id="q" type="search" placeholder="Search rows" aria-label="Search rows"><button id="save" class="primary" disabled>Save</button></header>
+  <main id="main"><div class="empty"><div><h2>Open a table</h2><p class="dim">CSV and TSV files work here.</p></div></div></main>
+  <footer id="foot" role="status">No file open</footer>
+  <script src="app.js"></script>
+</body>
+</html>

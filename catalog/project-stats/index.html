@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Project Stats</title>
+<link rel="stylesheet" href="../_sdk/pocket.css">
+<script src="../_sdk/pocket.js"></script>
+<style>.bar{height:9px;border-radius:5px;background:var(--accent);min-width:3px}td:last-child{width:45%}td:nth-child(n+2):nth-child(-n+3){text-align:right;font-variant-numeric:tabular-nums}</style>
+<body>
+  <h1>Project Stats</h1>
+  <p><select id="p" aria-label="Project"></select></p>
+  <div id="out" role="status" class="dim">Choose a project.</div>
+  <p class="row"><button id="term" hidden>Count in Terminal</button></p>
+  <script>
+    const $ = id => document.getElementById(id), KIND = { py: 'Python', js: 'JavaScript', mjs: 'JavaScript', ts: 'TypeScript', css: 'CSS', html: 'HTML', md: 'Markdown', sh: 'Shell', json: 'JSON', gd: 'GDScript', c: 'C', h: 'C', sql: 'SQL', txt: 'Text' };
+    const SKIP = /^(\.git|node_modules|__pycache__|venv|\.venv)$/; let run = 0;
+    async function scan(root) {
+      const me = ++run, by = {}, todo = [root]; let files = 0;
+      while (todo.length && files < 400) {
+        for (const f of await pocket.files.list(todo.shift())) {
+          if (f.dir) { if (!SKIP.test(f.name)) todo.push(f.path); continue; }
+          const k = KIND[f.name.split('.').pop().toLowerCase()]; if (!k || f.size > 500000 || files >= 400) continue;
+          let n = 0; try { n = (await pocket.files.read(f.path)).text.split('\n').length; } catch { continue; }
+          if (me !== run) return; files++; const b = by[k] = by[k] || { files: 0, lines: 0 }; b.files++; b.lines += n;
+          if (files % 10 === 0) $('out').textContent = `Read ${files} files`;
+        }
+      }
+      const rows = Object.entries(by).sort((a, b) => b[1].lines - a[1].lines), max = rows.length ? rows[0][1].lines : 1, t = document.createElement('table');
+      t.innerHTML = '<thead><tr><th>Language<th>Files<th>Lines<th></tr></thead>'; const body = t.createTBody();
+      for (const [k, v] of rows) { const r = body.insertRow(); r.insertCell().textContent = k; r.insertCell().textContent = v.files; r.insertCell().textContent = v.lines.toLocaleString(); const d = document.createElement('div'); d.className = 'bar'; d.style.width = 100 * v.lines / max + '%'; r.insertCell().append(d); }
+      $('out').replaceChildren(rows.length ? t : 'No code files found.', files >= 400 ? ' Stopped at 400 files.' : '');
+    }
+    pocket.ready(async () => {
+      const list = await pocket.projects.list(); $('p').append(new Option(list.length ? 'Choose a project' : 'No projects yet', ''), ...list.map(x => new Option(x.name, x.path)));
+      $('p').onchange = () => { $('term').hidden = !$('p').value; if ($('p').value) scan($('p').value).catch(e => { $('out').textContent = e.message; }); };
+      $('term').onclick = () => pocket.terminal.open("find . -name '*.py' -o -name '*.js' | xargs wc -l | tail -n 20", $('p').value).catch(e => { if (e.code !== 'cancelled') pocket.toast(e.message, 'bad'); });
+    });
+  </script>
+</body>
+</html>
