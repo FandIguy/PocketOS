@@ -1,8 +1,20 @@
 # POCKET OS 1.1
 
+**Run a GUI OS right on your iPhone, and connect to it from your computer. No jailbreak.**
+
+![POCKET OS open on a laptop and a phone](docs/images/computer-and-phone.jpg)
+
 A desktop in Safari for the real Alpine Linux environment in iSH. Terminal, files, code, documents, notes, planner, projects, local servers, Git, a security lab, media, music and game tools, and apps you can add yourself. The desktop is a web page. Everything it shows comes from a small Python backend running in iSH on the same iPhone.
 
 New here from 1.0? See [FEATURES.md](FEATURES.md) and [CHANGELOG.md](CHANGELOG.md).
+
+| Desktop | Apps | Code Studio | Learning Lab |
+| --- | --- | --- | --- |
+| ![The desktop on a phone](docs/images/phone-desktop.jpg) | ![The app launcher](docs/images/phone-launcher.jpg) | ![Python code in Code Studio](docs/images/phone-code.jpg) | ![The list of lessons](docs/images/phone-lessons.jpg) |
+
+Screenshots were taken on a computer at phone and laptop sizes, with demo projects.
+
+**New to this?** You need an iPhone and [iSH](https://ish.app), a free App Store app that gives you a Linux command line. A GUI is a screen with windows and icons, instead of only typed commands. Install iSH, open it, and paste in the commands below.
 
 ## Install or update
 
@@ -36,6 +48,74 @@ Then:
 For a full-screen desktop, use Share, then Add to Home Screen. The Home Screen version pairs separately: run `pos pin` for another PIN.
 
 If you have 1.0.1 and want to go back to it, run its installer again. Your data keeps working in both directions. Apps and records that only 1.1 knows are left alone.
+
+## Connect from your computer
+
+Use the same desktop, files and terminals in a browser on your Windows PC, Mac or Linux computer. The phone and the computer must be on the same Wi-Fi.
+
+![POCKET OS in a computer's browser, with code on the left and a terminal on the right](docs/images/computer.jpg)
+
+The connection goes through SSH, an encrypted link between the two. Typing the phone's address into the computer's browser won't work, because POCKET OS refuses it on purpose.
+
+### 1. Set up the phone (once)
+
+In iSH:
+
+```sh
+apk add openssh
+ssh-keygen -A
+passwd
+```
+
+`passwd` asks you to make up a password. Pick a strong one that you don't use anywhere else. Nothing shows while you type it.
+
+### 2. Start the connection on the phone (each time)
+
+In iSH:
+
+```sh
+pos start
+/usr/sbin/sshd -p 2222 -o PermitRootLogin=yes -o AllowTcpForwarding=local -o PermitOpen=127.0.0.1:8787
+pos pin
+```
+
+Keep the PIN for step 4. You also need the phone's IP address: iPhone Settings, Wi-Fi, then the ⓘ next to your network. It looks like `192.168.1.23`.
+
+### 3. Connect the computer
+
+Open PowerShell on Windows, or Terminal on a Mac or Linux. Replace `IPHONE_IP` with the phone's address and change nothing else:
+
+```sh
+ssh -L 8787:127.0.0.1:8787 -p 2222 root@IPHONE_IP
+```
+
+The first time, type `yes` when it asks whether to continue. Then enter the password from step 1. **Leave this window open.** Closing it ends the connection.
+
+### 4. Open the desktop
+
+In the computer's browser, go to `http://localhost:8787` and enter the PIN. Type `localhost`, not the phone's address.
+
+### When you're done
+
+Close the window on the computer, then run this in iSH:
+
+```sh
+pkill sshd
+```
+
+**Stay safe:** while `sshd` is running, anyone on the same Wi-Fi who guesses your password can control everything in iSH. Use this at home, not on public Wi-Fi, and turn it off afterward.
+
+### If it doesn't connect
+
+| What you see | Try |
+| --- | --- |
+| `Bad local forwarding specification` | Part of the command is missing. It must say `8787:127.0.0.1:8787`, and the phone's address goes only after `root@`. |
+| `Connection refused` | `sshd` isn't running. Repeat step 2. It stops when iSH closes, even with `pos autostart on`. |
+| `Connection timed out` | Check that both devices are on the same Wi-Fi and that the phone's address hasn't changed. Guest networks often keep devices apart. |
+| `Permission denied` | Wrong password. Run `passwd` in iSH to set a new one. |
+| `Address already in use` | Something on the computer is using port 8787, often an earlier connection. Close that window and try again. |
+| PIN rejected | PINs last 10 minutes and work once. Run `pos pin` for another. |
+| It stops responding | Bring iSH to the front on the phone, then run `pos awake`. |
 
 ## Commands
 
@@ -72,7 +152,7 @@ The Backups app, or `pos backup create`, makes one ZIP with your settings, datab
 ## Packages
 
 Required: `python3` 3.8 or newer. The installer adds it if missing. Nothing from pip.
-Optional: `git` for the Git app, `openssh-client` for Connections and Git over SSH, `py3-pip` for Python environments. The Packages app says which others run well in iSH.
+Optional: `git` for the Git app, `openssh-client` for Connections and Git over SSH, `openssh` to [connect from your computer](#connect-from-your-computer), `py3-pip` for Python environments. The Packages app says which others run well in iSH.
 
 ## Your data
 
